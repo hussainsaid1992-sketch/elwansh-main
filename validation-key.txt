@@ -1,1 +1,1 @@
-PLACEHOLDER (elwansh-main) - to be replaced with the validation key shown in the Pi Developer Portal Domain page for the elwansh Mainnet app.
+88038ab133534e6ca30419ab0103933dc5ca3f59decb4a8c6208312f8a11e4327762043a0896ecf63f9f36b32fbc9b7496d6f74a1da76ca6b84076b15ffb90d9
