@@ -99,6 +99,10 @@
   .toast.show{display:block}
   footer{max-width:820px;margin:0 auto;padding:0 16px 110px;color:var(--muted);font-size:12px;line-height:1.7;text-align:center}
   .ok{color:var(--ok);font-weight:700}
+  .signin{background:#fff;color:var(--ink,#222);border:1.5px solid currentColor;border-radius:12px;padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;margin-inline-end:8px}
+  .signin.done{color:var(--ok,#0a7a3d);border-color:var(--ok,#0a7a3d)}
+  .signinbox{max-width:820px;margin:10px auto 0;padding:10px 14px;border-radius:12px;background:#fff8e6;font-size:13px;line-height:1.7}
+  .signinbox.done{background:#e8f6ee}
 </style>
 </head>
 <body>
@@ -110,6 +114,7 @@
       <span>لحوم ودواجن</span>
     </div>
   </div>
+  <button class="signin" id="signinBtn">سجّل دخولك بـ Pi</button>
   <button class="cartbtn" id="openCart">السلة <span class="n" id="cartN">0</span></button>
 </header>
 
@@ -118,6 +123,7 @@
     <h1>لحوم ودواجن طازة كل يوم</h1>
     <p>اختار من الفئات، ضيف للسلة، وادفع بـ Pi من متصفح Pi.</p>
   </section>
+  <div class="signinbox" id="signinBox">سجّل دخولك بحساب Pi عشان نعرف إنك زرت المتجر وتدفع أسرع بعدين. بنسجّل اسم حسابك بس، ومش بنطلب دفع أو أي صلاحية تانية.</div>
   <nav class="chips" id="chips"></nav>
   <section class="grid" id="grid"></section>
 </main>
@@ -309,6 +315,35 @@
   document.getElementById('payBtn').onclick = pay;
   var payBtn2 = document.getElementById('payBtn2');
   if (payBtn2) payBtn2.onclick = pay;
+
+  /* Pi sign-in: records this Pi account once on the server so distinct visitors can be counted. */
+  var signinBtn = document.getElementById('signinBtn');
+  var signinBox = document.getElementById('signinBox');
+  function markSignedIn(name){
+    signinBtn.textContent = 'أهلاً ' + (name || 'يا صديقنا') + ' ✓';
+    signinBtn.classList.add('done');
+    signinBox.classList.add('done');
+    signinBox.textContent = '✓ تم تسجيل حسابك' + (name ? ' (' + name + ')' : '') + '. زيارتك اتحسبت، مش محتاج تسجّل تاني.';
+    try { localStorage.setItem('elwanshSignedIn', name || '1'); } catch(e){}
+  }
+  try { var prevName = localStorage.getItem('elwanshSignedIn'); if (prevName) markSignedIn(prevName === '1' ? '' : prevName); } catch(e){}
+  function signIn(){
+    if (signinBtn.classList.contains('done')) return;
+    signinBtn.disabled = true; signinBtn.textContent = 'جاري الدخول...';
+    try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
+    Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete payment', incomplete); })
+      .then(function(auth){
+        return fetch('/api/pi/signin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({accessToken: auth.accessToken}) })
+          .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || 'signin_failed'); return j; }); })
+          .then(function(j){ markSignedIn(j.username || (auth.user && auth.user.username)); });
+      })
+      .catch(function(err){
+        console.error('sign-in failed', err);
+        signinBtn.disabled = false; signinBtn.textContent = 'سجّل دخولك بـ Pi';
+        toast('مقدرناش نسجّل دخولك. افتح الصفحة من متصفح Pi وجرّب تاني.');
+      });
+  }
+  signinBtn.onclick = signIn;
 
   renderChips(); renderGrid(); paint();
 </script>
