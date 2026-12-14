@@ -303,6 +303,7 @@
   try { var prevName = localStorage.getItem('elwanshSignedIn'); if (prevName) markSignedIn(prevName === '1' ? '' : prevName); } catch(e){}
   function signIn(){
     if (signinBtn.classList.contains('done')) return;
+    if (!window.Pi) { toast('تسجيل الدخول بيشتغل جوه متصفح Pi بس. المتجر شغال عادي من غيره.'); return; }
     signinBtn.disabled = true; signinBtn.textContent = 'جاري الدخول...';
     try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
     Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete sign-in', incomplete); })
