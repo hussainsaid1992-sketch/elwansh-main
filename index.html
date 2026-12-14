@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>elwansh | لحوم ودواجن</title>
-<meta name="description" content="elwansh: لحوم ودواجن. اطلب من المتجر وادفع بـ Pi.">
+<meta name="description" content="elwansh: لحوم ودواجن. اطلب من المتجر على واتساب.">
 <meta name="theme-color" content="#7a1f16">
 <style>
   :root{
@@ -121,21 +121,22 @@
 <main>
   <section class="hero">
     <h1>لحوم ودواجن طازة كل يوم</h1>
-    <p>اختار من الفئات، ضيف للسلة، وادفع بـ Pi من متصفح Pi.</p>
+    <p>اختار من الفئات، ضيف للسلة، وابعت طلبك على واتساب.</p>
   </section>
-  <div class="signinbox" id="signinBox">سجّل دخولك بحساب Pi عشان نعرف إنك زرت المتجر وتدفع أسرع بعدين. بنسجّل اسم حسابك بس، ومش بنطلب دفع أو أي صلاحية تانية.</div>
+  <div class="signinbox" id="signinBox">سجّل دخولك بحساب Pi عشان نعرف إنك زرت المتجر. بنسجّل اسم حسابك بس، ومش بنطلب دفع ولا أي صلاحية تانية.</div>
   <nav class="chips" id="chips"></nav>
   <section class="grid" id="grid"></section>
 </main>
 
 <footer>
-  أسعار تجريبية. الدفع بـ Pi لسه بيتفعّل.<br>
-  elwansh
+  الأسعار بـ Pi ولسه تجريبية لحد ما المتجر يفتح.<br>
+  الطلب بيتم على واتساب، ومفيش دفع جوه التطبيق.<br>
+  <a href="#" id="waLink">كلّمنا على واتساب</a> · elwansh
 </footer>
 
 <div class="bar" id="bar">
   <div class="info"><span id="barCount">0 صنف</span><b id="barTotal">0 π</b></div>
-  <button class="pay" id="payBtn">ادفع بـ Pi</button>
+  <button class="pay" id="payBtn">اطلب على واتساب</button>
 </div>
 
 <div class="sheet" id="sheet">
@@ -143,7 +144,7 @@
     <h2>السلة</h2>
     <div id="cartList"></div>
     <div class="total"><span>الإجمالي</span><span id="cartTotal">0 π</span></div>
-    <button class="pay" id="payBtn2" style="width:100%;margin-top:6px">ادفع بـ Pi</button>
+    <button class="pay" id="payBtn2" style="width:100%;margin-top:6px">ابعت الطلب على واتساب</button>
     <button class="close" id="closeSheet">كمّل التسوق</button>
   </div>
 </div>
@@ -154,6 +155,9 @@
 <script>
   /* Mainnet app. This build talks to the Pi Mainnet, so sandbox is false. */
   var SANDBOX = false;
+
+  /* رقم واتساب المتجر اللي بيستقبل الطلبات. اكتبه بالصيغة الدولية بدون + (مثال: 201012345678). */
+  var ORDER_WHATSAPP = '201227565581';
 
   var PRODUCTS = [
     {sku:'beef-cube',  name:'لحمة بقري مكعبات', unit:'كيلو', price:2.5, cat:'beef',    hue:8},
@@ -264,57 +268,41 @@
 
   function orderId(){ return 'ELW-' + Date.now().toString(36).toUpperCase(); }
 
-  function postJSON(url, body){
-    return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
-      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error((j && (j.error && (j.error.error_message||j.error.error)) || 'HTTP '+r.status)); return j; }); });
+  /* الطلب بيتبعت رسالة واتساب للمتجر. مفيش دفع جوه التطبيق. */
+  function waNumber(){
+    var d = String(ORDER_WHATSAPP || '').replace(/[^0-9]/g, '');
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.charAt(0) === '0') d = '20' + d.slice(1); /* رقم مصري محلي */
+    return d;
   }
-
-  var paying = false;
-  function pay(){
-    if (count()===0) return;
-    if (!window.Pi) { toast('افتح الصفحة من متصفح Pi عشان تدفع'); return; }
-    if (paying) return;
-    paying = true;
-    var btn = document.getElementById('payBtn'); var btn2 = document.getElementById('payBtn2');
-    btn.disabled = true; btn.textContent = 'جاري الدفع...';
-    if (btn2){ btn2.disabled = true; btn2.textContent = 'جاري الدفع...'; }
-
-    var amount = Math.round(total()*1e7)/1e7;
-    var items = Object.keys(cart).map(function(k){ return {sku:k, qty:cart[k]}; });
-    var meta = { orderId: orderId(), items: items };
-
-    try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
-
-    function reset(){ paying = false; btn.disabled = false; btn.textContent = 'ادفع بـ Pi'; if (btn2){ btn2.disabled = false; btn2.textContent = 'ادفع بـ Pi'; } }
-
-    Pi.authenticate(['username','payments'], function(incomplete){ console.warn('incomplete payment', incomplete); })
-      .then(function(auth){
-        return Pi.createPayment({
-          amount: String(amount),
-          memo: 'طلب elwansh - ' + count() + ' صنف',
-          metadata: meta
-        }, {
-          onReadyForServerApproval: function(paymentId){
-            return postJSON('/api/pi/approve', {paymentId: paymentId});
-          },
-          onReadyForServerCompletion: function(paymentId, txid){
-            return postJSON('/api/pi/complete', {paymentId: paymentId, txid: txid, metadata: meta})
-              .then(function(){
-                cart = {}; save(); paint();
-                document.getElementById('sheet').classList.remove('show');
-                toast('تم الدفع. شكرًا يا ' + ((auth && auth.user && auth.user.username) || 'صديقنا'));
-              })
-              .finally(reset);
-          },
-          onCancel: function(){ toast('اتلغى الدفع'); reset(); },
-          onError: function(err){ console.error('payment error', err); toast('حصل خطأ في الدفع، جرّب تاني'); reset(); }
-        });
-      })
-      .catch(function(err){ console.error('auth/createPayment failed', err); toast('مش قادر أبدأ الدفع: ' + (err && err.message ? err.message : 'خطأ')); reset(); });
+  function orderText(){
+    var lines = [];
+    for (var k in cart){
+      var p = byId(k); if (!p) continue;
+      lines.push('• ' + cart[k] + ' × ' + p.name + ' (' + p.unit + ') = ' + money(p.price * cart[k]));
+    }
+    if (!lines.length) return 'طلب من متجر elwansh\nعايز أستفسر عن المنتجات المتاحة.';
+    return 'طلب من متجر elwansh\n' + lines.join('\n') + '\n\nالإجمالي: ' + money(total()) + '\n(مرجع الطلب: ' + orderId() + ')';
   }
-  document.getElementById('payBtn').onclick = pay;
+  function openWhatsApp(text){
+    var n = waNumber();
+    if (!n || n.length < 8){
+      toast('الطلب على واتساب لسه بيتظبط. جرّب تاني قريب.');
+      return false;
+    }
+    var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(text);
+    var win = window.open(url, '_blank');
+    if (!win) window.location.href = url;
+    return true;
+  }
+  function order(){
+    if (openWhatsApp(orderText()) && count() > 0) toast('بنفتح واتساب عشان تبعت الطلب');
+  }
+  document.getElementById('payBtn').onclick = order;
   var payBtn2 = document.getElementById('payBtn2');
-  if (payBtn2) payBtn2.onclick = pay;
+  if (payBtn2) payBtn2.onclick = order;
+  var waLink = document.getElementById('waLink');
+  if (waLink) waLink.onclick = function(e){ e.preventDefault(); openWhatsApp(orderText()); };
 
   /* Pi sign-in: records this Pi account once on the server so distinct visitors can be counted. */
   var signinBtn = document.getElementById('signinBtn');
@@ -329,9 +317,10 @@
   try { var prevName = localStorage.getItem('elwanshSignedIn'); if (prevName) markSignedIn(prevName === '1' ? '' : prevName); } catch(e){}
   function signIn(){
     if (signinBtn.classList.contains('done')) return;
+    if (!window.Pi){ toast('تسجيل الدخول بـ Pi بيشتغل جوه متصفح Pi بس. المتجر شغال عادي من غيره.'); return; }
     signinBtn.disabled = true; signinBtn.textContent = 'جاري الدخول...';
     try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
-    Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete payment', incomplete); })
+    Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete sign-in', incomplete); })
       .then(function(auth){
         return fetch('/api/pi/signin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({accessToken: auth.accessToken}) })
           .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || 'signin_failed'); return j; }); })
