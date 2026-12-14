@@ -319,14 +319,25 @@
     if (signinBtn.classList.contains('done')) return;
     if (!window.Pi){ toast('تسجيل الدخول بـ Pi بيشتغل جوه متصفح Pi بس. المتجر شغال عادي من غيره.'); return; }
     signinBtn.disabled = true; signinBtn.textContent = 'جاري الدخول...';
+    var settled = false;
+    /* Pi.authenticate بينتظر متصفح Pi. براه الطلب ممكن يفضل معلّق، فالزرار بيرجع لوحده. */
+    var slow = setTimeout(function(){
+      if (settled) return;
+      settled = true;
+      signinBtn.disabled = false; signinBtn.textContent = 'سجّل دخولك بـ Pi';
+      toast('تسجيل الدخول بـ Pi بيشتغل جوه متصفح Pi بس. المتجر شغال عادي من غيره.');
+    }, 8000);
+    function settledNow(){ settled = true; clearTimeout(slow); }
     try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
     Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete sign-in', incomplete); })
       .then(function(auth){
+        settledNow();
         return fetch('/api/pi/signin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({accessToken: auth.accessToken}) })
           .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || 'signin_failed'); return j; }); })
           .then(function(j){ markSignedIn(j.username || (auth.user && auth.user.username)); });
       })
       .catch(function(err){
+        settledNow();
         console.error('sign-in failed', err);
         signinBtn.disabled = false; signinBtn.textContent = 'سجّل دخولك بـ Pi';
         toast('مقدرناش نسجّل دخولك. افتح الصفحة من متصفح Pi وجرّب تاني.');
