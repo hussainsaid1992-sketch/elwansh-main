@@ -492,6 +492,13 @@
     return 'ELW-' + ymd + '-' + r;
   }
 
+  function withTimeout(promise, ms, tag){
+    return new Promise(function(resolve, reject){
+      var t = setTimeout(function(){ reject(new Error(tag)); }, ms);
+      promise.then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+    });
+  }
+
   function postJSON(url, body){
     return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw new Error((j && (j.error && (j.error.error_message||j.error.error)) || j.error || 'HTTP '+r.status)); return j; }); });
@@ -521,7 +528,7 @@
       btn3.disabled = false; btn3.textContent = 'ادفع بـ Pi';
     }
 
-    Pi.authenticate(['username','payments'], function(incomplete){ console.warn('incomplete payment', incomplete); })
+    withTimeout(Pi.authenticate(['username','payments'], function(incomplete){ console.warn('incomplete payment', incomplete); }), 15000, 'pi_timeout')
       .then(function(auth){
         return Pi.createPayment({
           amount: String(amount),
@@ -559,7 +566,12 @@
           onError: function(err){ console.error('payment error', err); toast('حصل خطأ في الدفع، جرّب تاني'); reset(); }
         });
       })
-      .catch(function(err){ console.error('auth/createPayment failed', err); toast('مش قادر أبدأ الدفع: ' + (err && err.message ? err.message : 'خطأ')); reset(); });
+      .catch(function(err){
+        console.error('auth/createPayment failed', err);
+        if (err && err.message === 'pi_timeout'){ toast('مفيش رد من Pi. لو الصفحة مفتوحة من متصفح عادي، افتحها من متصفح Pi وجرّب تاني.'); }
+        else { toast('مش قادر أبدأ الدفع: ' + (err && err.message ? err.message : 'خطأ')); }
+        reset();
+      });
   }
 
   function showDone(oid, items, amount, saved){
@@ -598,7 +610,7 @@
     if (signinBtn.classList.contains('done')) return;
     signinBtn.disabled = true; signinBtn.textContent = 'جاري الدخول...';
     try { Pi.init({ version:'2.0', sandbox: SANDBOX }); } catch(e){ console.error('Pi.init failed', e); }
-    Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete payment', incomplete); })
+    withTimeout(Pi.authenticate(['username'], function(incomplete){ console.warn('incomplete payment', incomplete); }), 15000, 'pi_timeout')
       .then(function(auth){
         return fetch('/api/pi/signin', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({accessToken: auth.accessToken}) })
           .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || 'signin_failed'); return j; }); })
